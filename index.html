@@ -3097,6 +3097,12 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
         const el = document.getElementById(r.id);
         if (!el) return;
         const link = payLinks[period][r.plan][r.gw];
+        // recordar el plan y periodo que la clienta eligió, para el mensaje del comprobante
+        el.dataset.elegido = `Plan ${r.planName} por ${PERIOD_LABELS[period]} (${r.price})`;
+        if (!el.dataset.recuerda) {
+          el.dataset.recuerda = '1';
+          el.addEventListener('click', function () { try { localStorage.setItem('arte_plan_elegido', this.dataset.elegido || ''); } catch (e) {} });
+        }
         if (link) {
           el.href = link;
           el.innerText = (r.gw === 'wompi' ? '🇨🇴 Wompi · Colombia' : '🌎 PayPal · Internacional') + ' (' + r.price + ')';
@@ -3110,7 +3116,11 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
 
     function sendPaymentProofWhatsApp() {
       const correo = currentUserEmail || '(escribe tu correo aquí)';
-      const mensaje = encodeURIComponent("¡Hola DL Company! 👋 Vengo de la app EL ARTE EN TUS MANOS. Ya realicé mi pago en El Arte en Tus Manos. Mi correo es: " + correo + ". Adjunto mi comprobante para recibir mi código de activación. Plan y periodo que pagué: ");
+      let elegido = '';
+      try { elegido = localStorage.getItem('arte_plan_elegido') || ''; } catch (e) {}
+      const mensaje = encodeURIComponent("¡Hola DL Company! 👋 Vengo de la app EL ARTE EN TUS MANOS. Ya realicé mi pago en El Arte en Tus Manos. Mi correo es: " + correo + ". " +
+        (elegido ? "Pagué el " + elegido + ". " : "Pagué el plan (escribe aquí cuál plan y por cuánto tiempo). ") +
+        "Ahora te envío la foto de mi comprobante para recibir mi código de activación.");
       window.open(`https://wa.me/${WA_NUMBER}?text=${mensaje}`, '_blank');
     }
 

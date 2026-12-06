@@ -1,5 +1,5 @@
 // Service Worker oficial de El Arte en Tus Manos
-const CACHE_NAME = 'arte-en-tus-manos-v7';
+const CACHE_NAME = 'arte-en-tus-manos-v8';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
