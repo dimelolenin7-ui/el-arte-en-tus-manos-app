@@ -2093,7 +2093,7 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
             </ul>
             <div class="checkout-buttons-row">
               <a id="payProWompi" href="https://checkout.wompi.co/l/uAhc1k" target="_blank" rel="noopener" class="btn-pay-gateway btn-wompi">🇨🇴 Wompi · Colombia ($10.000 COP)</a>
-              <a id="payProPayPal" href="https://www.paypal.com/ncp/payment/GXQ58QVVNPH8N" target="_blank" rel="noopener" class="btn-pay-gateway btn-paypal">🌎 PayPal · Internacional ($2.50 USD)</a>
+              <button type="button" id="payProDodo" class="btn-pay-gateway btn-paypal" onclick="pagarConDodo('pro')">💳 Tarjeta · Internacional ($2.50 USD)</button>
             </div>
             <div style="text-align:center;margin-top:6px;"><span class="btn-view-plans-link" style="font-size:0.72rem;" onclick="handleLoginPaymentSupportClick()">💬 ¿Problema con el pago? Soporte WhatsApp</span></div>
           </div>
@@ -2119,7 +2119,7 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
             </ul>
             <div class="checkout-buttons-row">
               <a id="payPremWompi" href="https://checkout.wompi.co/l/5CQyNR" target="_blank" rel="noopener" class="btn-pay-gateway btn-wompi">🇨🇴 Wompi · Colombia ($20.000 COP)</a>
-              <a id="payPremPayPal" href="https://www.paypal.com/ncp/payment/PREDPBT2GDEYY" target="_blank" rel="noopener" class="btn-pay-gateway btn-paypal">🌎 PayPal · Internacional ($5.00 USD)</a>
+              <button type="button" id="payPremDodo" class="btn-pay-gateway btn-paypal" onclick="pagarConDodo('premium')">💳 Tarjeta · Internacional ($5.00 USD)</button>
             </div>
             <div style="text-align:center;margin-top:6px;"><span class="btn-view-plans-link" style="font-size:0.72rem;" onclick="handleLoginPaymentSupportClick()">💬 ¿Problema con el pago? Soporte WhatsApp</span></div>
           </div>
@@ -3086,16 +3086,21 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
       currentPlanPeriod = period;
       const p = pricing[period];
       const rows = [
-        { id: 'payProWompi',   plan: 'pro',  gw: 'wompi',  planName: 'PRO',     price: p.proCOP },
-        { id: 'payProPayPal',  plan: 'pro',  gw: 'paypal', planName: 'PRO',     price: p.proUSD },
-        { id: 'payPremWompi',  plan: 'prem', gw: 'wompi',  planName: 'PREMIUM', price: p.premCOP },
-        { id: 'payPremPayPal', plan: 'prem', gw: 'paypal', planName: 'PREMIUM', price: p.premUSD }
+        { id: 'payProWompi',   plan: 'pro',  gw: 'wompi', planName: 'PRO',     price: p.proCOP },
+        { id: 'payProDodo',    plan: 'pro',  gw: 'dodo',  planName: 'PRO',     price: p.proUSD },
+        { id: 'payPremWompi',  plan: 'prem', gw: 'wompi', planName: 'PREMIUM', price: p.premCOP },
+        { id: 'payPremDodo',   plan: 'prem', gw: 'dodo',  planName: 'PREMIUM', price: p.premUSD }
       ];
-      const names = { wompi: 'Wompi', paypal: 'PayPal' };
+      const names = { wompi: 'Wompi', dodo: 'Tarjeta' };
       const correo = (typeof currentUserEmail === 'string' && currentUserEmail) ? ` Mi correo: ${currentUserEmail}.` : '';
       rows.forEach(r => {
         const el = document.getElementById(r.id);
         if (!el) return;
+        if (r.gw === 'dodo') {
+          // Se activa sola al confirmarse el pago; no necesita enlace de WhatsApp de respaldo.
+          el.innerText = '💳 Tarjeta · Internacional (' + r.price + ')';
+          return;
+        }
         const link = payLinks[period][r.plan][r.gw];
         // recordar el plan y periodo que la clienta eligió, para el mensaje del comprobante
         el.dataset.elegido = `Plan ${r.planName} por ${PERIOD_LABELS[period]} (${r.price})`;
@@ -3105,7 +3110,7 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
         }
         if (link) {
           el.href = link;
-          el.innerText = (r.gw === 'wompi' ? '🇨🇴 Wompi · Colombia' : '🌎 PayPal · Internacional') + ' (' + r.price + ')';
+          el.innerText = '🇨🇴 Wompi · Colombia (' + r.price + ')';
         } else {
           const msg = encodeURIComponent(`¡Hola DL Company! 👋 Vengo de la app EL ARTE EN TUS MANOS. Quiero pagar el Plan ${r.planName} por ${PERIOD_LABELS[period]} (${r.price}) con ${names[r.gw]}.${correo} ¿Me envías el enlace de pago?`);
           el.href = `https://wa.me/${WA_NUMBER}?text=${msg}`;
@@ -3574,12 +3579,29 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
     function showLoginGuide() { startGuide('login', true); }
 
     async function checkPaymentRedirectActivation(userEmail) {
-      // Seguridad: la membresía ya NO se activa por parámetros de la URL.
-      // Solo se activa canjeando un código entregado tras verificar el pago.
+      // Seguridad: la membresía NUNCA se activa por parámetros de la URL.
+      // Solo se activa: (a) canjeando un código, o (b) un pago con tarjeta (Dodo) ya
+      // confirmado y escrito por el servidor directo en Firestore. Lo de abajo solo
+      // CONSULTA Firestore repetidamente esperando que ese escrito ya haya llegado;
+      // no confía en nada de lo que traiga la URL.
       const urlParams = new URLSearchParams(window.location.search);
-      if (urlParams.has('pago') || urlParams.has('plan') || urlParams.has('dias')) {
+      if (urlParams.has('plan') || urlParams.has('dias')) {
         window.history.replaceState({}, document.title, window.location.pathname);
-        showAppAlert('Si ya realizaste tu pago, envíanos el comprobante por WhatsApp y te entregaremos tu código de activación.', { icon: '✅', title: 'Pago realizado' });
+        return;
+      }
+      if (!urlParams.has('pago')) return;
+      window.history.replaceState({}, document.title, window.location.pathname);
+      const planAntes = userPlan;
+      showAppAlert('Estamos confirmando tu pago, puede tardar unos segundos…', { icon: '⏳', title: 'Verificando pago' });
+      for (let i = 0; i < 8; i++) {
+        await new Promise(r => setTimeout(r, 2500));
+        await checkUserMembership(userEmail);
+        if (userPlan && userPlan !== 'free' && userPlan !== planAntes) break;
+      }
+      if (userPlan && userPlan !== 'free') {
+        showAppAlert('¡Tu plan ya está activo! Gracias por tu compra 🎉', { icon: '✅', title: 'Pago confirmado' });
+      } else {
+        showAppAlert('Tu pago está siendo confirmado, puede tardar unos minutos más. Si no se activa, escríbenos por WhatsApp con tu comprobante.', { icon: 'ℹ️', title: 'Casi listo' });
       }
     }
 
@@ -3666,6 +3688,25 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
     const auth = firebase.auth();
     auth.languageCode = 'es';
     const ADMIN_EMAILS = ['d.l.company.2026@gmail.com', 'wendis.1152@hotmail.com'];
+
+    // Pago internacional con tarjeta (Dodo Payments) — reemplaza a PayPal.
+    // El webhook de Dodo activa el plan solo (escribe directo en Firestore); no requiere código.
+    const DODO_LINKS = {
+      pro: 'https://checkout.dodopayments.com/buy/pdt_0Ntp0Uyx2DutZ1iohKmdz',
+      premium: 'https://checkout.dodopayments.com/buy/pdt_0Ntp2zrHIleOcb2EMyE0o',
+    };
+    function pagarConDodo(plan) {
+      if (!currentUserEmail) { showAppAlert('Debes iniciar sesión para pagar.', { icon: '⚠️' }); return; }
+      const base = DODO_LINKS[plan];
+      if (!base) return;
+      const redirect = location.origin + location.pathname + '?pago=ok';
+      const url = base + '?quantity=1'
+        + '&metadata_app=EL_ARTE'
+        + '&metadata_plan=' + encodeURIComponent(plan)
+        + '&metadata_cuenta=' + encodeURIComponent(currentUserEmail)
+        + '&redirect_url=' + encodeURIComponent(redirect);
+      window.open(url, '_blank', 'noopener');
+    }
 
     function authErrorMsg(err) {
       const m = {
