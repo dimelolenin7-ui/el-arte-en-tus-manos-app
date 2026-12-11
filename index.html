@@ -2092,7 +2092,7 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
               <li style="color:#999;">✕ Soporte y pedidos por WhatsApp (Exclusivo Premium)</li>
             </ul>
             <div class="checkout-buttons-row">
-              <a id="payProWompi" href="https://checkout.wompi.co/l/uAhc1k" target="_blank" rel="noopener" class="btn-pay-gateway btn-wompi">🇨🇴 Wompi · Colombia ($10.000 COP)</a>
+              <button type="button" id="payProWompi" class="btn-pay-gateway btn-wompi" onclick="pagarConWompi('pro')">🇨🇴 Wompi · Colombia ($10.000 COP)</button>
               <button type="button" id="payProDodo" class="btn-pay-gateway btn-paypal" onclick="pagarConDodo('pro')">💳 Tarjeta · Internacional ($2.50 USD)</button>
             </div>
             <div style="text-align:center;margin-top:6px;"><span class="btn-view-plans-link" style="font-size:0.72rem;" onclick="handleLoginPaymentSupportClick()">💬 ¿Problema con el pago? Soporte WhatsApp</span></div>
@@ -2118,7 +2118,7 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
               <li>✓ <strong>Soporte prioritario</strong> directo por WhatsApp</li>
             </ul>
             <div class="checkout-buttons-row">
-              <a id="payPremWompi" href="https://checkout.wompi.co/l/5CQyNR" target="_blank" rel="noopener" class="btn-pay-gateway btn-wompi">🇨🇴 Wompi · Colombia ($20.000 COP)</a>
+              <button type="button" id="payPremWompi" class="btn-pay-gateway btn-wompi" onclick="pagarConWompi('prem')">🇨🇴 Wompi · Colombia ($20.000 COP)</button>
               <button type="button" id="payPremDodo" class="btn-pay-gateway btn-paypal" onclick="pagarConDodo('premium')">💳 Tarjeta · Internacional ($5.00 USD)</button>
             </div>
             <div style="text-align:center;margin-top:6px;"><span class="btn-view-plans-link" style="font-size:0.72rem;" onclick="handleLoginPaymentSupportClick()">💬 ¿Problema con el pago? Soporte WhatsApp</span></div>
@@ -3096,25 +3096,12 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
       rows.forEach(r => {
         const el = document.getElementById(r.id);
         if (!el) return;
-        if (r.gw === 'dodo') {
-          // Se activa sola al confirmarse el pago; no necesita enlace de WhatsApp de respaldo.
-          el.innerText = '💳 Tarjeta · Internacional (' + r.price + ')';
-          return;
-        }
-        const link = payLinks[period][r.plan][r.gw];
-        // recordar el plan y periodo que la clienta eligió, para el mensaje del comprobante
+        // recordar el plan y periodo que la clienta eligió, por si necesita escribir por WhatsApp
         el.dataset.elegido = `Plan ${r.planName} por ${PERIOD_LABELS[period]} (${r.price})`;
-        if (!el.dataset.recuerda) {
-          el.dataset.recuerda = '1';
-          el.addEventListener('click', function () { try { localStorage.setItem('arte_plan_elegido', this.dataset.elegido || ''); } catch (e) {} });
-        }
-        if (link) {
-          el.href = link;
-          el.innerText = '🇨🇴 Wompi · Colombia (' + r.price + ')';
-        } else {
-          const msg = encodeURIComponent(`¡Hola DL Company! 👋 Vengo de la app EL ARTE EN TUS MANOS. Quiero pagar el Plan ${r.planName} por ${PERIOD_LABELS[period]} (${r.price}) con ${names[r.gw]}.${correo} ¿Me envías el enlace de pago?`);
-          el.href = `https://wa.me/${WA_NUMBER}?text=${msg}`;
-          el.innerText = names[r.gw] + ': pedir enlace (' + r.price + ')';
+        if (r.gw === 'dodo' || r.gw === 'wompi') {
+          // Ambos se activan solos al confirmarse el pago; el enlace se genera al hacer clic.
+          el.innerText = (r.gw === 'dodo' ? '💳 Tarjeta · Internacional (' : '🇨🇴 Wompi · Colombia (') + r.price + ')';
+          return;
         }
       });
     }
@@ -3695,10 +3682,17 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
       pro: 'https://checkout.dodopayments.com/buy/pdt_0Ntp0Uyx2DutZ1iohKmdz',
       premium: 'https://checkout.dodopayments.com/buy/pdt_0Ntp2zrHIleOcb2EMyE0o',
     };
+    function guardarPlanElegido(btnId) {
+      try {
+        const el = document.getElementById(btnId);
+        if (el && el.dataset.elegido) localStorage.setItem('arte_plan_elegido', el.dataset.elegido);
+      } catch (e) {}
+    }
     function pagarConDodo(plan) {
       if (!currentUserEmail) { showAppAlert('Debes iniciar sesión para pagar.', { icon: '⚠️' }); return; }
       const base = DODO_LINKS[plan];
       if (!base) return;
+      guardarPlanElegido(plan === 'pro' ? 'payProDodo' : 'payPremDodo');
       const redirect = location.origin + location.pathname + '?pago=ok';
       const url = base + '?quantity=1'
         + '&metadata_app=EL_ARTE'
@@ -3706,6 +3700,30 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
         + '&metadata_cuenta=' + encodeURIComponent(currentUserEmail)
         + '&redirect_url=' + encodeURIComponent(redirect);
       window.open(url, '_blank', 'noopener');
+    }
+
+    // Pago en Colombia con Wompi — el enlace se genera al momento (con firma) para que el
+    // webhook pueda activar el plan solo, sin pasar por un código manual.
+    const WOMPI_FN = 'https://bezuvyjchyyloatnwrad.supabase.co/functions/v1/wompi-pagos';
+    async function pagarConWompi(plan) {
+      if (!currentUserEmail) { showAppAlert('Debes iniciar sesión para pagar.', { icon: '⚠️' }); return; }
+      guardarPlanElegido(plan === 'pro' ? 'payProWompi' : 'payPremWompi');
+      const planReal = plan === 'prem' ? 'premium' : plan;
+      try {
+        const r = await fetch(`${WOMPI_FN}?app=arte&plan=${encodeURIComponent(planReal)}&cuenta=${encodeURIComponent(currentUserEmail)}`);
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudo generar el pago');
+        const redirect = location.origin + location.pathname + '?pago=ok';
+        const url = 'https://checkout.wompi.co/p/?public-key=' + encodeURIComponent(j.public_key)
+          + '&currency=' + encodeURIComponent(j.currency)
+          + '&amount-in-cents=' + j.amount_in_cents
+          + '&reference=' + encodeURIComponent(j.reference)
+          + '&signature:integrity=' + encodeURIComponent(j.signature)
+          + '&redirect-url=' + encodeURIComponent(redirect);
+        window.open(url, '_blank', 'noopener');
+      } catch (e) {
+        showAppAlert('No se pudo iniciar el pago con Wompi. Intenta de nuevo o escríbenos por WhatsApp.', { icon: '⚠️', title: 'Ups' });
+      }
     }
 
     function authErrorMsg(err) {
