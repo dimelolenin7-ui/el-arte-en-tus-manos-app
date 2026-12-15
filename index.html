@@ -2337,7 +2337,27 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
       
       document.getElementById('calcResultsBox').style.display = 'block';
     }
+    function mostrarAvisoNovedadAria() {
+      if (!currentUserEmail) return;
+      const claveAviso = 'aria_novedad_sid_estrellas_v1_' + currentUserEmail;
+      if (localStorage.getItem(claveAviso) === 'vista') return;
 
+      const mensajeAria =
+        "✨ ¡Novedad en El Arte en Tus Manos! ✨\n" +
+        "Acabamos de sumar nuevos tutoriales paso a paso para que sigas creando y emprendiendo desde casa:\n" +
+        "🦥 Sid de la Era de Hielo (3 versiones): con cuello largo y en versión llavero para que elijas el estilo que más te guste.\n" +
+        "⭐ Cojines de Estrella a Crochet (4 tutoriales): para decorar habitaciones, camas o tu hogar con distintos grosores de hilo y puntos. Feliz aprendizaje. 🥰";
+
+      showAppAlert(mensajeAria, {
+        icon: "✨",
+        title: "ARIA · Novedades en la academia",
+        btnText: "¡Ir a ver!",
+        onClose: () => {
+          localStorage.setItem(claveAviso, 'vista');
+        }
+      });
+    }
+    
     const firebaseConfig = {
       apiKey: "AIzaSyB1HEIr7bK8erNQ64_Ln78MeNxIJlVI_1E",
       authDomain: "el-arte-en-tus-manos.firebaseapp.com",
@@ -3844,6 +3864,7 @@ footer.dlf .dlf-copy{font-size:10.5px;letter-spacing:1.2px;text-transform:upperc
       checkUserMembership(currentUserEmail);
       armarCandadoHistorial();
       setTimeout(() => { startAppTour(false); }, 600);
+      setTimeout(() => { mostrarAvisoNovedadAria(); }, 1000);
     }
 
     function showLogin() {
